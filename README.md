@@ -1,41 +1,46 @@
 # Field-service packet follow-up
 
-I wrote this small Python service after a field tech kept sending one PDF per photo. The real unit of work is the work order. Once dispatch is confirmed, those photo PDFs should become one packet, then the pages needed for a follow-up visit get split back out. The example keeps that rule in a typed function so it is easy to test before you put it behind a queue or HTTP route.
+I built this small Python service after a field technician started sending one PDF per photo. The useful unit of work is a work order: once dispatch is confirmed, its photo PDFs become one packet, then the pages needed for a follow-up visit are split out. The example keeps that decision in a typed function so it is easy to test before wiring it to a queue or HTTP route.
 
-Infrai handles the PDF work behind one key and a plain REST interface. Set `INFRAI_API_KEY` in the environment; the client sends the documented envelope and raises business errors before it even falls back to HTTP status codes.
+Infrai keeps the PDF operations behind one key and a plain REST interface. Set `INFRAI_API_KEY` in the environment; the client sends the documented envelope and surfaces business errors before considering HTTP status codes.
 
 ## Run the local decision
 
-The runnable script pulls a public one-page sample PDF and reuses its base64 content twice for work order `WO-1042`, with dispatch status `dispatched` and follow-up pages `[1, 2]`:
+The runnable script downloads a public one-page sample PDF and uses its base64 content twice for work order `WO-1042`, with dispatch status `dispatched` and follow-up pages `[1, 2]`:
 
 ```bash
 export INFRAI_API_KEY=your-key
 python3 src/fieldservice_bundle.py
 ```
 
-It calls `POST /v1/pdf/merge` with `{"inputs": [...]}` and then `POST /v1/pdf/split` with the merged PDF reference and `ranges` for the chosen pages. On success, you get a JSON object with `state` set to `follow_up_ready` and the split packet in `packet`.
+It calls `POST /v1/pdf/merge` with `{"inputs": [...]}` and then `POST /v1/pdf/split` with the merged PDF reference and `ranges` for the selected pages. The successful result is a JSON object with `state` set to `follow_up_ready` and the split packet under `packet`.
 
 ## What I verified
 
-The test stays focused on the two business paths: a dispatched order does the merge-then-split sequence, and a queued order stays on hold without calling the API.
+The focused test covers both business branches: a dispatched order produces merge-then-split calls, while a queued order is held without touching the API.
 
 ```bash
 python3 -m pytest -q
 ```
 
-The code is small on purpose. You should be able to drop it into an existing worker without much ceremony. Replace the sample PDF with base64 PDF content or stored PDF IDs from your document pipeline.
+The code is intentionally small enough to copy into an existing worker. Replace the sample PDF with base64 PDF content or stored PDF IDs from your document pipeline.
 
 ## Shipping note
 
-This took one evening to turn from a first script into a typed boundary plus two deterministic tests. Next step for me would be persistence around work-order state, while leaving the merge/split sequence alone.
+This took an evening to shape from the first script into a typed boundary and two deterministic tests. I would add persistence around the work-order state next, while keeping the merge/split call sequence unchanged.
 
 ## Before this ships: Fieldservice PDF Followup
 
-The example above is deliberately minimal. A few things still need wiring for production use. The notes below are for Fieldservice PDF Followup.
+The example above is intentionally minimal. A few things to wire up for real use: The details below apply to Fieldservice PDF Followup.
 
 **Account & key**
 
-**Fieldservice PDF Followup:** Create a key at the [Infrai console](https://infrai.cc). You get one wallet for AI, email, storage, and more, each over plain REST. Managing credit and limits: https://docs.infrai.cc.
+**Fieldservice PDF Followup:** Create a key at the [Infrai console](https://infrai.cc) — one wallet for AI, email, storage and more, each a plain REST call. Managing credit and limits: https://docs.infrai.cc.
 
 **Fieldservice PDF Followup: PDF**
-- **Fieldservice PDF Followup:** Generation draws on credit; large or complex documents use more. Keep an eye on `GET /v1/account/usage`.
+- **Fieldservice PDF Followup:** Generation draws on credit; large/complex documents cost more — watch `GET /v1/account/usage`.
+
+## Common questions
+
+**Why is there no client library in the dependencies?**  
+One is not needed: `pdf.merge` is a single HTTPS call inside `src/fieldservice_bundle.py`, and `python3` is the only tooling involved. For a field document packets example that is the entire dependency story.
